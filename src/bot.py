@@ -12,21 +12,8 @@ from telethon.errors import SessionPasswordNeededError
 from transformers import AutoTokenizer, AutoModelForCausalLM
 import torch
 from creds import api_id, api_hash, phone
-
-# List of predefined Hebrew news Telegram channels (usernames without '@')
-channels = ['abualiexpress', 'danielamram3', 'amitsegal']  # e.g., ['israeli_news', 'hebrew_updates']
-
-# Hebrew ad keywords for filtering (lowercased for matching)
-ad_keywords = [
-    'פרסומת', 'ממומן', 'מבצע', 'הנחה', 'קנה', 'לרכישה', 'פרomo', 'sponsored',
-    'advertisement', 'שותפות', 'שיתוף פעולה', 'קוד הנחה', 'קופון'
-]
-
-# Load DictaLM model and tokenizer (do this once outside the loop for efficiency)
-model_name = "dicta-il/dictalm2.0-instruct"
-tokenizer = AutoTokenizer.from_pretrained(model_name)
-model = AutoModelForCausalLM.from_pretrained(model_name, dtype=torch.float16,
-                                             device_map="auto")  # Use 'cuda' if GPU available
+from config import CHANNELS, AD_KEYWORDS, MODEL_NAME, GENERATION_PARAMS, MESSAGE_HISTORY_HOURS
+from prompt import get_summary_prompt
 
 
 async def main():
@@ -43,34 +30,32 @@ async def main():
         except SessionPasswordNeededError:
             await client.sign_in(password=input('Password: '))
 
-    # Calculate time range: past 48 hours
+    # Load DictaLM model and tokenizer
+    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+    model = AutoModelForCausalLM.from_pretrained(MODEL_NAME, dtype=torch.float16,
+                                                 device_map="auto")
+
+    # Calculate time range: past N hours
     now = datetime.now(UTC)
-    past_48h = now - timedelta(hours=48)
+    past_time = now - timedelta(hours=MESSAGE_HISTORY_HOURS)
 
     # Collect messages from all channels
     all_messages = []
-    for channel_username in channels:
+    for channel_username in CHANNELS:
         entity = await client.get_entity(channel_username)
-        async for message in client.iter_messages(entity, offset_date=past_48h,
+        async for message in client.iter_messages(entity, offset_date=past_time,
                                                   reverse=True):  # Fetch from oldest to newest in range
             if message.text:  # Only text messages
                 text = message.text.lower()
                 # Filter out ads: skip if contains ad keywords
-                if any(keyword in text for keyword in ad_keywords):
+                if any(keyword in text for keyword in AD_KEYWORDS):
                     continue
                 # Format: timestamp and text
                 timestamp = message.date.strftime('%Y-%m-%d %H:%M:%S')
                 all_messages.append(f"[{timestamp}] {message.text}")
 
-    # Prepare prompt for summarization
-    # Define "current day" as from midnight today to now (local time, adjust timezone if needed)
-    today_start = now.replace(hour=0, minute=0, second=0, microsecond=0) - timedelta(days=0)  # Today midnight UTC
-    prompt = (
-            "תמצת את אירועי החדשות העיקריים מהיום הנוכחי (מתחילת היום ועד עכשיו), "
-            "בהתבסס על ההודעות הבאות מה-48 שעות האחרונות לספק הקשר טוב יותר. "
-            "התמקד בחדשות רלוונטיות והתעלם מפרסומות או תוכן לא קשור:\n\n" +
-            "\n".join(all_messages) + "\n\nתקציר:"
-    )
+    # Get prompt for summarization
+    prompt = get_summary_prompt(all_messages)
 
     # Tokenize and generate summary
     inputs = tokenizer(prompt, return_tensors="pt").to(model.device)
@@ -80,10 +65,7 @@ async def main():
 
     outputs = model.generate(
         **inputs,
-        max_new_tokens=500,  # Adjust for longer/shorter summaries
-        temperature=0.7,
-        do_sample=True,
-        top_p=0.9
+        **GENERATION_PARAMS
     )
     summary = tokenizer.decode(outputs[0], skip_special_tokens=True)
 
@@ -100,4 +82,5 @@ async def main():
 
 
 # Run the async main
-asyncio.run(main())
+if __name__ == "__main__":
+    asyncio.run(main())
