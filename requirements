@@ -1,6 +1,7 @@
 telethon
 transformers
 torch
+accelerate
 # python-telegram-bot
 # apscheduler
 # pytz
