@@ -1,6 +1,6 @@
 from transformers import AutoTokenizer, AutoModelForCausalLM
 import torch
-from ..config import GENERATION_PARAMS, MODEL_MAX_TOKENS
+from config import GENERATION_PARAMS, MODEL_MAX_TOKENS
 
 
 def load_model(model_name):
