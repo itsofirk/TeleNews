@@ -1,4 +1,7 @@
 .venv/
 .idea/
 
+out/
 **.env
+*.session
+__pycache__/
