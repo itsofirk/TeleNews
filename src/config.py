@@ -13,10 +13,11 @@ AD_KEYWORDS = [
 
 # Model configuration
 MODEL_NAME = "dicta-il/dictalm2.0-instruct"
+MODEL_MAX_TOKENS = 2 ** 15  # 32,768 tokens
 
 # Generation parameters
 GENERATION_PARAMS = {
-    "max_new_tokens": 500,
+    "max_new_tokens": MODEL_MAX_TOKENS,
     "temperature": 0.7,
     "do_sample": True,
     "top_p": 0.9

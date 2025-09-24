@@ -12,7 +12,7 @@ from telethon.errors import SessionPasswordNeededError
 from transformers import AutoTokenizer, AutoModelForCausalLM
 import torch
 from creds import api_id, api_hash, phone
-from config import CHANNELS, AD_KEYWORDS, MODEL_NAME, GENERATION_PARAMS, MESSAGE_HISTORY_HOURS
+from config import CHANNELS, AD_KEYWORDS, MODEL_NAME, GENERATION_PARAMS, MESSAGE_HISTORY_HOURS, MODEL_MAX_TOKENS
 from prompt import get_summary_prompt
 
 
@@ -60,8 +60,8 @@ def generate_summary(model, tokenizer, prompt):
     """Generate a summary using the language model."""
     inputs = tokenizer(prompt, return_tensors="pt").to(model.device)
     # Check token length; if too long, truncate or handle in chunks
-    if inputs.input_ids.shape[1] > 4096:
-        inputs = {k: v[:, -4096:] for k, v in inputs.items()}  # Truncate to max context
+    if inputs.input_ids.shape[1] > MODEL_MAX_TOKENS:
+        inputs = {k: v[:, -MODEL_MAX_TOKENS:] for k, v in inputs.items()}  # Truncate to max context
 
     outputs = model.generate(
         **inputs,
