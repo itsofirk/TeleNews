@@ -13,8 +13,8 @@ from creds import api_id, api_hash, phone
 from config import CHANNELS, MESSAGE_HISTORY_HOURS, MODEL_NAME
 from prompt import get_summary_prompt
 from telegram_client import authenticate_client, collect_messages
-from model_utils import load_model, generate_summary
-from file_utils import save_summary
+from utils.model import load_model, generate_summary
+from utils.output import save_summary
 
 
 async def main():
