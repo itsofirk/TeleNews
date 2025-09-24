@@ -25,3 +25,6 @@ GENERATION_PARAMS = {
 
 # Time window for message collection (hours)
 MESSAGE_HISTORY_HOURS = 48
+
+# Output file configuration
+OUTPUT_FILENAME = '../out/daily_summary.txt'
