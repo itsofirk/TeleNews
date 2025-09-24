@@ -16,13 +16,10 @@ from config import CHANNELS, AD_KEYWORDS, MODEL_NAME, GENERATION_PARAMS, MESSAGE
 from prompt import get_summary_prompt
 
 
-async def main():
-    # Create Telegram client
-    client = TelegramClient('session', api_id, api_hash)
-
+async def authenticate_client(client, phone):
+    """Authenticate with Telegram."""
     await client.start(phone=phone)
 
-    # If 2FA is enabled, handle it
     if not await client.is_user_authorized():
         await client.send_code_request(phone)
         try:
@@ -30,21 +27,24 @@ async def main():
         except SessionPasswordNeededError:
             await client.sign_in(password=input('Password: '))
 
-    # Load DictaLM model and tokenizer
-    tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
-    model = AutoModelForCausalLM.from_pretrained(MODEL_NAME, dtype=torch.float16,
-                                                 device_map="auto")
 
-    # Calculate time range: past N hours
-    now = datetime.now(UTC)
-    past_time = now - timedelta(hours=MESSAGE_HISTORY_HOURS)
+def load_model(model_name):
+    """Load and return the language model and tokenizer."""
+    tokenizer = AutoTokenizer.from_pretrained(model_name)
+    model = AutoModelForCausalLM.from_pretrained(
+        model_name,
+        dtype=torch.float16,
+        device_map="auto"
+    )
+    return tokenizer, model
 
-    # Collect messages from all channels
+
+async def collect_messages(client, channels, past_time):
+    """Collect and filter messages from all channels."""
     all_messages = []
-    for channel_username in CHANNELS:
+    for channel_username in channels:
         entity = await client.get_entity(channel_username)
-        async for message in client.iter_messages(entity, offset_date=past_time,
-                                                  reverse=True):  # Fetch from oldest to newest in range
+        async for message in client.iter_messages(entity, offset_date=past_time, reverse=True):
             if message.text:  # Only text messages
                 text = message.text.lower()
                 # Filter out ads: skip if contains ad keywords
@@ -53,13 +53,13 @@ async def main():
                 # Format: timestamp and text
                 timestamp = message.date.strftime('%Y-%m-%d %H:%M:%S')
                 all_messages.append(f"[{timestamp}] {message.text}")
+    return all_messages
 
-    # Get prompt for summarization
-    prompt = get_summary_prompt(all_messages)
 
-    # Tokenize and generate summary
+def generate_summary(model, tokenizer, prompt):
+    """Generate a summary using the language model."""
     inputs = tokenizer(prompt, return_tensors="pt").to(model.device)
-    # Check token length; if too long, truncate or handle in chunks (simple truncate for now)
+    # Check token length; if too long, truncate or handle in chunks
     if inputs.input_ids.shape[1] > 4096:
         inputs = {k: v[:, -4096:] for k, v in inputs.items()}  # Truncate to max context
 
@@ -67,18 +67,46 @@ async def main():
         **inputs,
         **GENERATION_PARAMS
     )
-    summary = tokenizer.decode(outputs[0], skip_special_tokens=True)
+    full_text = tokenizer.decode(outputs[0], skip_special_tokens=True)
 
     # Extract the summary part (after the prompt)
-    summary = summary.split("תקציר:")[-1].strip()
+    summary = full_text.split("תקציר:")[-1].strip()
+    return summary
 
-    # Output the summary (print or save to file)
+
+def save_summary(summary, filename='../out/daily_summary.txt'):
+    """Save the summary to a file."""
+    with open(filename, 'w', encoding='utf-8') as f:
+        f.write(summary)
+
+
+async def main():
+    # Create Telegram client
+    client = TelegramClient('session', api_id, api_hash)
+
+    # Authenticate
+    await authenticate_client(client, phone)
+
+    # Load model
+    tokenizer, model = load_model(MODEL_NAME)
+
+    # Calculate time range: past N hours
+    now = datetime.now(UTC)
+    past_time = now - timedelta(hours=MESSAGE_HISTORY_HOURS)
+
+    # Collect messages
+    all_messages = await collect_messages(client, CHANNELS, past_time)
+
+    # Get prompt and generate summary
+    prompt = get_summary_prompt(all_messages)
+    summary = generate_summary(model, tokenizer, prompt)
+
+    # Output the summary
     print("Daily Hebrew News Summary:")
     print(summary)
 
-    # Optionally, save to file
-    with open('daily_summary.txt', 'w', encoding='utf-8') as f:
-        f.write(summary)
+    # Save to file
+    save_summary(summary)
 
 
 # Run the async main
