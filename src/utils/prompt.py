@@ -1,4 +1,6 @@
-with open('../res/PROMPT') as f:
+from ..config.config import PROMPT_FILE
+
+with open(PROMPT_FILE) as f:
     PROMPT_TEMPLATE = f.read()
 
 

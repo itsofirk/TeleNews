@@ -9,10 +9,11 @@ import asyncio
 from datetime import datetime, timedelta, UTC
 from telethon import TelegramClient
 
-from creds import api_id, api_hash, phone
-from config import CHANNELS, MESSAGE_HISTORY_HOURS, MODEL_NAME
-from prompt import get_summary_prompt
-from telegram_client import authenticate_client, collect_messages
+from config.config import CHANNELS, MESSAGE_HISTORY_HOURS, MODEL_NAME
+from config.creds import api_id, api_hash, phone
+
+from utils.prompt import get_summary_prompt
+from utils.telegram_client import authenticate_client, collect_messages
 from utils.model import load_model, generate_summary
 from utils.output import save_summary
 
