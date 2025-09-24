@@ -1,4 +1,4 @@
-with open('PROMPT') as f:
+with open('../res/PROMPT') as f:
     PROMPT_TEMPLATE = f.read()
 
 
